@@ -28,8 +28,16 @@ groups/global/*
 # IDE
 .idea/
 .vscode/
+.gitignore
+
+# local command files
+*.sh
+
 
 # Skills system (local per-installation state)
 .nanoclaw/
 
 agents-sdk-docs
+
+# Local docs
+README/
