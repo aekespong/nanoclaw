@@ -5,10 +5,14 @@ import {
   createTask,
   deleteTask,
   getAllChats,
+  getCostsByDay,
+  getCostsByGroup,
   getMessagesSince,
   getNewMessages,
   getTaskById,
+  getTotalCosts,
   storeChatMetadata,
+  storeCost,
   storeMessage,
   updateTask,
 } from './db.js';
@@ -324,5 +328,93 @@ describe('task CRUD', () => {
 
     deleteTask('task-3');
     expect(getTaskById('task-3')).toBeUndefined();
+  });
+});
+
+// --- Cost tracking ---
+
+describe('cost tracking', () => {
+  const baseCost = {
+    chat_jid: 'group@g.us',
+    group_folder: 'main',
+    model: 'claude-sonnet-4-5-20250929',
+    input_tokens: 1000,
+    output_tokens: 500,
+    cost_usd: 0.01,
+  };
+
+  it('storeCost inserts a record retrievable via getCostsByDay', () => {
+    storeCost({ ...baseCost, timestamp: '2024-06-15T10:00:00.000Z' });
+
+    const rows = getCostsByDay() as Array<Record<string, unknown>>;
+    expect(rows).toHaveLength(1);
+    expect(rows[0].day).toBe('2024-06-15');
+    expect(rows[0].total_cost).toBeCloseTo(0.01);
+    expect(rows[0].total_input).toBe(1000);
+    expect(rows[0].total_output).toBe(500);
+    expect(rows[0].num_requests).toBe(1);
+  });
+
+  it('storeCost with optional fields as undefined', () => {
+    storeCost({
+      ...baseCost,
+      timestamp: '2024-06-15T10:00:00.000Z',
+      duration_ms: undefined,
+      num_turns: undefined,
+      session_id: undefined,
+    });
+
+    const rows = getCostsByDay() as Array<Record<string, unknown>>;
+    expect(rows).toHaveLength(1);
+  });
+
+  it('getCostsByDay aggregates across days', () => {
+    storeCost({ ...baseCost, timestamp: '2024-06-15T10:00:00.000Z', cost_usd: 0.01 });
+    storeCost({ ...baseCost, timestamp: '2024-06-15T14:00:00.000Z', cost_usd: 0.02 });
+    storeCost({ ...baseCost, timestamp: '2024-06-16T10:00:00.000Z', cost_usd: 0.05 });
+
+    const rows = getCostsByDay() as Array<Record<string, unknown>>;
+    expect(rows).toHaveLength(2);
+    expect(rows[0].day).toBe('2024-06-15');
+    expect(rows[0].total_cost).toBeCloseTo(0.03);
+    expect(rows[0].num_requests).toBe(2);
+    expect(rows[1].day).toBe('2024-06-16');
+    expect(rows[1].total_cost).toBeCloseTo(0.05);
+  });
+
+  it('getCostsByDay with date range', () => {
+    storeCost({ ...baseCost, timestamp: '2024-06-14T10:00:00.000Z' });
+    storeCost({ ...baseCost, timestamp: '2024-06-15T10:00:00.000Z' });
+    storeCost({ ...baseCost, timestamp: '2024-06-16T10:00:00.000Z' });
+
+    const rows = getCostsByDay('2024-06-15', '2024-06-15T23:59:59.999Z') as Array<Record<string, unknown>>;
+    expect(rows).toHaveLength(1);
+    expect(rows[0].day).toBe('2024-06-15');
+  });
+
+  it('getCostsByGroup filters to specific group_folder', () => {
+    storeCost({ ...baseCost, group_folder: 'main', timestamp: '2024-06-15T10:00:00.000Z', cost_usd: 0.01 });
+    storeCost({ ...baseCost, group_folder: 'family', timestamp: '2024-06-15T10:00:00.000Z', cost_usd: 0.02 });
+
+    const rows = getCostsByGroup('main') as Array<Record<string, unknown>>;
+    expect(rows).toHaveLength(1);
+    expect(rows[0].total_cost).toBeCloseTo(0.01);
+  });
+
+  it('getTotalCosts returns global sums', () => {
+    storeCost({ ...baseCost, timestamp: '2024-06-15T10:00:00.000Z', cost_usd: 0.01, input_tokens: 100, output_tokens: 50 });
+    storeCost({ ...baseCost, timestamp: '2024-06-16T10:00:00.000Z', cost_usd: 0.02, input_tokens: 200, output_tokens: 100 });
+
+    const row = getTotalCosts() as Record<string, unknown>;
+    expect(row.total_cost).toBeCloseTo(0.03);
+    expect(row.total_input).toBe(300);
+    expect(row.total_output).toBe(150);
+    expect(row.num_requests).toBe(2);
+  });
+
+  it('getTotalCosts on empty db returns zeroes', () => {
+    const row = getTotalCosts() as Record<string, unknown>;
+    expect(row.total_cost).toBeNull();
+    expect(row.num_requests).toBe(0);
   });
 });
