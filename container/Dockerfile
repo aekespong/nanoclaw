@@ -44,8 +44,14 @@ RUN npm install
 # Copy source code
 COPY agent-runner/ ./
 
+# Copy skills
+COPY skills/ ./skills/
+
 # Build TypeScript
 RUN npm run build
+
+# Build skills TypeScript (separate compile pass for skills that aren't in src/)
+RUN if [ -d ./skills ]; then npx tsc --module NodeNext --moduleResolution NodeNext --target ES2022 --esModuleInterop --skipLibCheck --outDir ./dist/skills ./skills/**/*.ts; fi
 
 # Create workspace directories
 RUN mkdir -p /workspace/group /workspace/global /workspace/extra /workspace/ipc/messages /workspace/ipc/tasks /workspace/ipc/input

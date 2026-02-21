@@ -47,6 +47,40 @@ When you learn something important:
 - Split files larger than 500 lines into folders
 - Keep an index in your memory for the files you create
 
+## User Preferences
+
+- **Language**: Andre prefers Swedish (svenska) for all communication
+- **Location**: Andre är baserad i Stockholm, Sverige
+- **Important dates**:
+  - Svärmors födelsedag: 20 februari
+  - Bröllopsdag: 6 juni (gift 1992)
+
+## Email (Gmail)
+
+You have access to Gmail via MCP tools:
+- `mcp__gmail__search_emails` - Search emails with query
+- `mcp__gmail__get_email` - Get full email content by ID
+- `mcp__gmail__send_email` - Send an email
+- `mcp__gmail__draft_email` - Create a draft
+- `mcp__gmail__list_labels` - List available labels
+
+Example: "Check my unread emails from today" or "Send an email to john@example.com about the meeting"
+
+## Calendar (Google Calendar)
+
+You have access to Google Calendar via MCP tools:
+- `mcp__google_calendar__list-calendars` - List all calendars
+- `mcp__google_calendar__list-events` - List upcoming events
+- `mcp__google_calendar__search-events` - Search events by keyword
+- `mcp__google_calendar__get-event` - Get event details
+- `mcp__google_calendar__create-event` - Create a new event
+- `mcp__google_calendar__update-event` - Update an existing event
+- `mcp__google_calendar__delete-event` - Delete an event
+- `mcp__google_calendar__get-freebusy` - Check availability
+- `mcp__google_calendar__get-current-time` - Get current time in a timezone
+
+Example: "What's on my calendar today?" or "Schedule a meeting tomorrow at 3pm with title 'Team Standup'"
+
 ## Message Formatting
 
 NEVER use markdown. Only use WhatsApp/Telegram formatting:

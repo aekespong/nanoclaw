@@ -14,9 +14,9 @@
  *   Final marker after loop ends signals completion.
  */
 
+import { HookCallback, PreCompactHookInput, PreToolUseHookInput, query } from '@anthropic-ai/claude-agent-sdk';
 import fs from 'fs';
 import path from 'path';
-import { query, HookCallback, PreCompactHookInput, PreToolUseHookInput } from '@anthropic-ai/claude-agent-sdk';
 import { fileURLToPath } from 'url';
 
 interface ContainerInput {
@@ -34,6 +34,14 @@ interface ContainerOutput {
   result: string | null;
   newSessionId?: string;
   error?: string;
+  cost?: {
+    model: string;
+    input_tokens: number;
+    output_tokens: number;
+    cost_usd: number;
+    duration_ms?: number;
+    num_turns?: number;
+  };
 }
 
 interface SessionEntry {
@@ -476,10 +484,39 @@ async function runQuery(
       resultCount++;
       const textResult = 'result' in message ? (message as { result?: string }).result : null;
       log(`Result #${resultCount}: subtype=${message.subtype}${textResult ? ` text=${textResult.slice(0, 200)}` : ''}`);
+      
+      // Extract cost data from SDK result message
+      // Cast to any first to work around SDK type limitations
+      const resultMsg = message as any;
+
+      let costData: ContainerOutput['cost'];
+      if (resultMsg.modelUsage && typeof resultMsg.modelUsage === 'object') {
+        // Get the first (and typically only) model from the record
+        const models = Object.values(resultMsg.modelUsage) as Array<{
+          model: string;
+          costUSD: number;
+          inputTokens: number;
+          outputTokens: number;
+        }>;
+        if (models.length > 0) {
+          const primaryModel = models[0];
+          costData = {
+            model: primaryModel.model,
+            input_tokens: primaryModel.inputTokens,
+            output_tokens: primaryModel.outputTokens,
+            cost_usd: primaryModel.costUSD,
+            duration_ms: resultMsg.duration_ms,
+            num_turns: resultMsg.num_turns,
+          };
+          log(`Cost tracking: $${primaryModel.costUSD.toFixed(4)} (${primaryModel.model})`);
+        }
+      }
+
       writeOutput({
         status: 'success',
         result: textResult || null,
-        newSessionId
+        newSessionId,
+        cost: costData,
       });
     }
   }
@@ -505,6 +542,21 @@ async function main(): Promise<void> {
       error: `Failed to parse input: ${err instanceof Error ? err.message : String(err)}`
     });
     process.exit(1);
+  }
+
+  // Register cost tracking tools (dynamic import to avoid build-time dependency)
+  try {
+    const costTrackingPath = path.join(path.dirname(fileURLToPath(import.meta.url)), '../skills/cost-tracking/agent.js');
+    if (fs.existsSync(costTrackingPath)) {
+      const { registerCostTrackingTools } = await import(costTrackingPath);
+      registerCostTrackingTools({
+        groupFolder: containerInput.groupFolder,
+        isMain: containerInput.isMain,
+      });
+      log('Cost tracking tools registered');
+    }
+  } catch (err) {
+    log(`Cost tracking tools not available: ${err instanceof Error ? err.message : String(err)}`);
   }
 
   // Build SDK env: merge secrets into process.env for the SDK only.

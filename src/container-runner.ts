@@ -8,12 +8,12 @@ import os from 'os';
 import path from 'path';
 
 import {
-  CONTAINER_IMAGE,
-  CONTAINER_MAX_OUTPUT_SIZE,
-  CONTAINER_TIMEOUT,
-  DATA_DIR,
-  GROUPS_DIR,
-  IDLE_TIMEOUT,
+    CONTAINER_IMAGE,
+    CONTAINER_MAX_OUTPUT_SIZE,
+    CONTAINER_TIMEOUT,
+    DATA_DIR,
+    GROUPS_DIR,
+    IDLE_TIMEOUT,
 } from './config.js';
 import { readEnvFile } from './env.js';
 import { logger } from './logger.js';
@@ -50,6 +50,14 @@ export interface ContainerOutput {
   result: string | null;
   newSessionId?: string;
   error?: string;
+  cost?: {
+    model: string;
+    input_tokens: number;
+    output_tokens: number;
+    cost_usd: number;
+    duration_ms?: number;
+    num_turns?: number;
+  };
 }
 
 interface VolumeMount {
