@@ -58,6 +58,22 @@ function createSchema(database: Database.Database): void {
     );
     CREATE INDEX IF NOT EXISTS idx_task_run_logs ON task_run_logs(task_id, run_at);
 
+    CREATE TABLE IF NOT EXISTS costs (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      chat_jid TEXT NOT NULL,
+      group_folder TEXT NOT NULL,
+      timestamp TEXT NOT NULL,
+      model TEXT NOT NULL,
+      input_tokens INTEGER NOT NULL,
+      output_tokens INTEGER NOT NULL,
+      cost_usd REAL NOT NULL,
+      duration_ms INTEGER,
+      num_turns INTEGER,
+      session_id TEXT
+    );
+    CREATE INDEX IF NOT EXISTS idx_costs_timestamp ON costs(timestamp);
+    CREATE INDEX IF NOT EXISTS idx_costs_group ON costs(group_folder);
+
     CREATE TABLE IF NOT EXISTS router_state (
       key TEXT PRIMARY KEY,
       value TEXT NOT NULL
@@ -577,6 +593,74 @@ export function getAllRegisteredGroups(): Record<string, RegisteredGroup> {
     };
   }
   return result;
+}
+
+// --- Cost tracking ---
+
+export interface CostRecord {
+  chat_jid: string;
+  group_folder: string;
+  timestamp: string;
+  model: string;
+  input_tokens: number;
+  output_tokens: number;
+  cost_usd: number;
+  duration_ms?: number;
+  num_turns?: number;
+  session_id?: string;
+}
+
+export function storeCost(record: CostRecord): void {
+  db.prepare(
+    `INSERT INTO costs (chat_jid, group_folder, timestamp, model, input_tokens, output_tokens, cost_usd, duration_ms, num_turns, session_id)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+  ).run(
+    record.chat_jid,
+    record.group_folder,
+    record.timestamp,
+    record.model,
+    record.input_tokens,
+    record.output_tokens,
+    record.cost_usd,
+    record.duration_ms ?? null,
+    record.num_turns ?? null,
+    record.session_id ?? null,
+  );
+}
+
+export function getCostsByDay(startDate?: string, endDate?: string) {
+  const conditions: string[] = [];
+  const params: string[] = [];
+  if (startDate) { conditions.push('timestamp >= ?'); params.push(startDate); }
+  if (endDate) { conditions.push('timestamp <= ?'); params.push(endDate); }
+  const where = conditions.length > 0 ? `WHERE ${conditions.join(' AND ')}` : '';
+  return db.prepare(
+    `SELECT DATE(timestamp) as day, SUM(cost_usd) as total_cost, SUM(input_tokens) as total_input, SUM(output_tokens) as total_output, COUNT(*) as num_requests
+     FROM costs ${where} GROUP BY day ORDER BY day`,
+  ).all(...params);
+}
+
+export function getCostsByGroup(groupFolder: string, startDate?: string, endDate?: string) {
+  const conditions: string[] = ['group_folder = ?'];
+  const params: string[] = [groupFolder];
+  if (startDate) { conditions.push('timestamp >= ?'); params.push(startDate); }
+  if (endDate) { conditions.push('timestamp <= ?'); params.push(endDate); }
+  return db.prepare(
+    `SELECT DATE(timestamp) as day, SUM(cost_usd) as total_cost, SUM(input_tokens) as total_input, SUM(output_tokens) as total_output, COUNT(*) as num_requests
+     FROM costs WHERE ${conditions.join(' AND ')} GROUP BY day ORDER BY day`,
+  ).all(...params);
+}
+
+export function getTotalCosts(startDate?: string, endDate?: string) {
+  const conditions: string[] = [];
+  const params: string[] = [];
+  if (startDate) { conditions.push('timestamp >= ?'); params.push(startDate); }
+  if (endDate) { conditions.push('timestamp <= ?'); params.push(endDate); }
+  const where = conditions.length > 0 ? `WHERE ${conditions.join(' AND ')}` : '';
+  return db.prepare(
+    `SELECT SUM(cost_usd) as total_cost, SUM(input_tokens) as total_input, SUM(output_tokens) as total_output, COUNT(*) as num_requests
+     FROM costs ${where}`,
+  ).get(...params);
 }
 
 // --- JSON migration ---

@@ -1,0 +1,17 @@
+name: cost-tracking
+version: 1.0.0
+description: Track and query LLM API costs across conversations
+author: nanoclaw
+license: MIT
+
+files:
+  - path: agent.ts
+    destination: container/skills/cost-tracking/agent.ts
+  - path: host.ts
+    destination: src/skills/cost-tracking/host.ts
+
+modifications: []
+
+structured_outcomes:
+  npm_dependencies: {}
+  env_additions: []

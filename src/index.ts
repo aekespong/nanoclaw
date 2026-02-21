@@ -1,43 +1,44 @@
 import fs from 'fs';
 import path from 'path';
 
-import {
-  ASSISTANT_NAME,
-  DATA_DIR,
-  IDLE_TIMEOUT,
-  MAIN_GROUP_FOLDER,
-  POLL_INTERVAL,
-  TRIGGER_PATTERN,
-} from './config.js';
 import { WhatsAppChannel } from './channels/whatsapp.js';
 import {
-  ContainerOutput,
-  runContainerAgent,
-  writeGroupsSnapshot,
-  writeTasksSnapshot,
+    ASSISTANT_NAME,
+    DATA_DIR,
+    IDLE_TIMEOUT,
+    MAIN_GROUP_FOLDER,
+    POLL_INTERVAL,
+    TRIGGER_PATTERN,
+} from './config.js';
+import {
+    ContainerOutput,
+    runContainerAgent,
+    writeGroupsSnapshot,
+    writeTasksSnapshot,
 } from './container-runner.js';
 import { cleanupOrphans, ensureContainerRuntimeRunning } from './container-runtime.js';
 import {
-  getAllChats,
-  getAllRegisteredGroups,
-  getAllSessions,
-  getAllTasks,
-  getMessagesSince,
-  getNewMessages,
-  getRouterState,
-  initDatabase,
-  setRegisteredGroup,
-  setRouterState,
-  setSession,
-  storeChatMetadata,
-  storeMessage,
+    getAllChats,
+    getAllRegisteredGroups,
+    getAllSessions,
+    getAllTasks,
+    getMessagesSince,
+    getNewMessages,
+    getRouterState,
+    initDatabase,
+    setRegisteredGroup,
+    setRouterState,
+    setSession,
+    storeChatMetadata,
+    storeCost,
+    storeMessage,
 } from './db.js';
 import { GroupQueue } from './group-queue.js';
 import { startIpcWatcher } from './ipc.js';
+import { logger } from './logger.js';
 import { findChannel, formatMessages, formatOutbound } from './router.js';
 import { startSchedulerLoop } from './task-scheduler.js';
 import { Channel, NewMessage, RegisteredGroup } from './types.js';
-import { logger } from './logger.js';
 
 // Re-export for backwards compatibility during refactor
 export { escapeXml, formatMessages } from './router.js';
@@ -274,6 +275,31 @@ async function runAgent(
     if (output.newSessionId) {
       sessions[group.folder] = output.newSessionId;
       setSession(group.folder, output.newSessionId);
+    }
+
+    // Store cost data if available
+    if (output.cost) {
+      storeCost({
+        chat_jid: chatJid,
+        group_folder: group.folder,
+        timestamp: new Date().toISOString(),
+        model: output.cost.model,
+        input_tokens: output.cost.input_tokens,
+        output_tokens: output.cost.output_tokens,
+        cost_usd: output.cost.cost_usd,
+        duration_ms: output.cost.duration_ms,
+        num_turns: output.cost.num_turns,
+        session_id: output.newSessionId,
+      });
+      logger.info(
+        {
+          group: group.name,
+          model: output.cost.model,
+          cost: output.cost.cost_usd,
+          tokens: output.cost.input_tokens + output.cost.output_tokens,
+        },
+        'API cost recorded',
+      );
     }
 
     if (output.status === 'error') {

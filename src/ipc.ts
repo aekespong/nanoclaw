@@ -1,3 +1,6 @@
+// 
+// IPC handling with per-group namespaces for secure task scheduling and message sending.
+// 
 import fs from 'fs';
 import path from 'path';
 
@@ -122,6 +125,16 @@ export function startIpcWatcher(deps: IpcDeps): void {
             const filePath = path.join(tasksDir, file);
             try {
               const data = JSON.parse(fs.readFileSync(filePath, 'utf-8'));
+              
+              // Handle cost tracking requests specially (they need to return results)
+              if (data.type === 'cost_tracking') {
+                const requestId = path.basename(file, '.json');
+                const { handleCostTrackingTask } = await import('./skills/cost-tracking/host.js');
+                await handleCostTrackingTask(data, requestId, path.join(ipcBaseDir, sourceGroup));
+                fs.unlinkSync(filePath);
+                continue;
+              }
+              
               // Pass source group identity to processTaskIpc for authorization
               await processTaskIpc(data, sourceGroup, isMain, deps);
               fs.unlinkSync(filePath);
